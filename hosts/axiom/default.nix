@@ -51,6 +51,23 @@
       hyprland = {
         enable = true;
         extraConfig = ''
+          -- Wine's X11 driver builds its key bindings from the first XKB group.
+          -- Keep Colemak active for text input and Hyprland shortcuts.
+          hl.config({
+            input = {
+              kb_layout = "us,us",
+              kb_variant = ",colemak",
+              resolve_binds_by_sym = true,
+            },
+          })
+
+          local function selectColemak()
+            hl.exec_cmd("hyprctl switchxkblayout all 1")
+          end
+
+          hl.on("hyprland.start", selectColemak)
+          hl.on("config.reloaded", selectColemak)
+
           hl.config({
             render = {
               -- Work around Hyprland 0.53.x color-management crashes on DPMS/resume.
