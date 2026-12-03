@@ -10,6 +10,16 @@ let
     ${hyprctl} eval 'hl.dispatch(hl.dsp.dpms({monitor="SUNSHINE",action="enable"}))'
     ${hyprctl} eval 'hl.dispatch(hl.dsp.focus({monitor="SUNSHINE"}))'
   '';
+  selectKeyboardLayout = pkgs.writeShellScript "sunshine-select-keyboard-layout" ''
+    # Sunshine creates this device after Hyprland's startup layout switch.
+    for attempt in {1..50}; do
+      if [ "$(${hyprctl} switchxkblayout keyboard-passthrough 1)" = ok ]; then
+        exit 0
+      fi
+      ${pkgs.coreutils}/bin/sleep 0.1
+    done
+    echo "Sunshine keyboard did not pick up Colemak" >&2
+  '';
 in
 {
   modules.desktop.hyprland.monitors = lib.mkAfter [
@@ -62,6 +72,7 @@ in
     partOf = lib.mkForce [ "hyprland-session.target" ];
     after = lib.mkAfter [ "hyprland-session.target" ];
     serviceConfig.ExecStartPre = [ "${prepareDisplay}" ];
+    serviceConfig.ExecStartPost = [ "${selectKeyboardLayout}" ];
   };
 
 }
