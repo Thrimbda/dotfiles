@@ -23,6 +23,9 @@
     ./modules/workstation.nix
   ];
 
+  # Keep the QWERTY and Colemak XKB groups supplied to XWayland by Hyprland.
+  config.i18n.inputMethod.fcitx5.settings.addons.xcb.globalSection."Allow Overriding System XKB Settings" = false;
+
   modules = {
     theme = {
       active = "autumnal";
