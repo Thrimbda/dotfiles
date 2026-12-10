@@ -32,7 +32,12 @@ in
     logrotate.disableConfigCheck = true;
     userManager.oomScoreAdjust = 0;
     networkManager.ethernetInterfaces = [ "enp14s0" ];
-    zram.enable = true;
+    zram = {
+      enable = true;
+      memoryPercent = 60;
+      memoryMax = null;
+      priority = 100;
+    };
   };
   modules.system.firewall.lanTcpAllows = [{
     source = "192.168.50.0/24";
@@ -42,7 +47,6 @@ in
 
   user.linger = true;
   user.packages = [
-    pkgs.unstable.antigravity-ide-fhs
     pkgs.aria2
     pkgs.feishu
     pkgs.git-lfs
