@@ -28,7 +28,7 @@ in {
       enable = mkBoolOpt false;
       algorithm = mkOpt str "zstd";
       memoryPercent = mkOpt int 20;
-      memoryMax = mkOpt int 8589934592;
+      memoryMax = mkOpt (nullOr int) 8589934592;
       priority = mkOpt int 100;
     };
     userManager.oomScoreAdjust = mkOpt (nullOr int) null;
