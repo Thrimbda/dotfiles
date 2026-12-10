@@ -183,6 +183,13 @@ in {
         sansSerif = [ cfg.fonts.sans.name "LXGW Neo Xihei" "Noto Sans CJK SC" ];
         monospace = [ cfg.fonts.mono.name "Sarasa Mono SC" "Noto Sans CJK SC" ];
       };
+
+      # Mirror system defaultFonts into user-level fontconfig so sandboxed apps
+      # (such as Steam's pressure-vessel runtime, which replaces /etc/fonts)
+      # still resolve the same sans/CJK/mono/emoji fallback order.
+      home-manager.users.${config.user.name}.fonts.fontconfig.defaultFonts = {
+        inherit (config.fonts.fontconfig.defaultFonts) sansSerif serif monospace emoji;
+      };
     })
   ]);
 }
