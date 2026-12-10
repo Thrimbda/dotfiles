@@ -13,13 +13,13 @@
   inputs = 
     {
       # Core dependecies
-      nixpkgs.url = "https://releases.nixos.org/nixos/26.05/nixos-26.05.7813.0dd31db7e6db/nixexprs.tar.xz";
+      nixpkgs.url = "https://releases.nixos.org/nixos/26.11/nixos-26.11.1731.4d32be5ef474/nixexprs.tar.xz";
       nixpkgs-unstable.url = "nixpkgs/nixos-unstable";
       nixpkgs-vaultwarden.url = "nixpkgs/nixos-unstable";
-      nixpkgs-darwin.url = "https://releases.nixos.org/nixpkgs/26.05-darwin/nixpkgs-darwin-26.05pre1012102.33da5f36e599/nixexprs.tar.xz";
-      home-manager.url = "git+https://github.com/nix-community/home-manager?ref=release-26.05&rev=09ae1b85a6db412d841d60f924b23f881f0d0a38";
+      nixpkgs-darwin.url = "https://releases.nixos.org/nixpkgs/26.11/nixpkgs-26.11pre1131338.d76a7190dcdf/nixexprs.tar.xz";
+      home-manager.url = "github:nix-community/home-manager/release-26.11";
       home-manager.inputs.nixpkgs.follows = "nixpkgs";
-      darwin.url = "git+https://github.com/nix-darwin/nix-darwin?ref=nix-darwin-26.05&rev=c3e90c89649b07d1a96e4b9dd6cd0d6e44b91a74";
+      darwin.url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
       darwin.inputs.nixpkgs.follows = "nixpkgs-darwin";
       agenix.url = "github:ryantm/agenix";
       agenix.inputs.nixpkgs.follows = "nixpkgs";

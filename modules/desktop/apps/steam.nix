@@ -86,7 +86,7 @@ in {
     ] ++ (if cfg.mangohud.enable then [ pkgs.mangohud ] else []);
 
     # Better for steam proton games
-    systemd.user.extraConfig = mkDefault "DefaultLimitNOFILE=1048576";
+    systemd.user.settings.Manager.DefaultLimitNOFILE = mkDefault 1048576;
 
     boot.kernel.sysctl = {
       "vm.max_map_count" = mkForce 2147483642;

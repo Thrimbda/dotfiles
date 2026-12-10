@@ -7,12 +7,11 @@ let
   system = if hostSystem != null then hostSystem else pkgs.stdenv.hostPlatform.system;
   isDarwin = hasSuffix "-darwin" system;
   gitPackagesBase = with pkgs; [
-    git-annex
     gh
     git-open
     diff-so-fancy
     act
-  ];
+  ] ++ optional (!isDarwin) pkgs.git-annex;
   gitPackages =
     gitPackagesBase
     ++ optional config.modules.shell.gnupg.enable pkgs.git-crypt;

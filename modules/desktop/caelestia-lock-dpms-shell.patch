@@ -1,10 +1,10 @@
-diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
---- a/modules/IdleMonitors.qml
-+++ b/modules/IdleMonitors.qml
-@@ -23,6 +23,48 @@ Scope {
+diff --git a/daemons/IdleMonitors.qml b/daemons/IdleMonitors.qml
+--- a/daemons/IdleMonitors.qml
++++ b/daemons/IdleMonitors.qml
+@@ -24,6 +24,48 @@ Scope {
          return true;
      }
-
+ 
 +    property int lockEpoch: 0
 +    property Timer activeLockDpmsTimer: null
 +    property int dpmsOffEpoch: -1
@@ -19,7 +19,7 @@ diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
 +    }
 +
 +    function handleLockStateChanged(): void {
-+        if (lock.lock.locked) {
++        if (SessionManager.locked) {
 +            if (activeLockDpmsTimer || dpmsOffEpoch === lockEpoch)
 +                return;
 +
@@ -50,21 +50,17 @@ diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
      function handleIdleAction(action: var): void {
          if (!action)
              return;
-@@ -57,2 +99,54 @@ Scope {
-+    Connections {
-+        target: root.lock.lock
-+
-+        function onSecureChanged(): void {
-+            if (root.lock.lock.secure)
-+                root.handleLockStateChanged();
-+        }
-+
+@@ -44,9 +86,51 @@ Scope {
+                 SessionManager.lockRequested();
+         }
+ 
 +        function onLockedChanged(): void {
-+            if (!root.lock.lock.locked)
-+                root.handleLockStateChanged();
++            root.handleLockStateChanged();
 +        }
-+    }
 +
+         target: SessionManager
+     }
+ 
 +    Component {
 +        id: lockDpmsTimerComponent
 +
@@ -74,7 +70,7 @@ diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
 +            required property int epoch
 +            repeat: false
 +            onTriggered: {
-+                if (root.lock.lock.locked
++                if (SessionManager.locked
 +                        && epoch === root.lockEpoch
 +                        && timer === root.activeLockDpmsTimer) {
 +                    root.handleIdleAction("dpms off");
@@ -90,12 +86,12 @@ diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
 +    IdleMonitor {
 +        id: lockDpmsWakeMonitor
 +
-+        enabled: root.lock.lock.locked && root.dpmsOffEpoch === root.lockEpoch
++        enabled: SessionManager.locked && root.dpmsOffEpoch === root.lockEpoch
 +        timeout: 0
 +        respectInhibitors: false
 +        onIsIdleChanged: {
 +            if (!isIdle
-+                    && root.lock.lock.locked
++                    && SessionManager.locked
 +                    && root.dpmsOffEpoch === root.lockEpoch) {
 +                root.handleIdleAction("dpms on");
 +                root.dpmsOffEpoch = -1;
@@ -104,4 +100,5 @@ diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
 +    }
 +
      Variants {
-         model: GlobalConfig.general.idle.timeouts
+         model: GlobalConfig.general.idle.timeouts.values
+ 
