@@ -20,6 +20,10 @@ let
       }
     ];
   };
+  barWorkspaceSettings = {
+    workspaces.perMonitorWorkspaces = true;
+    scrollActions.workspaces = true;
+  };
 in {
   modules.desktop.input.fcitx5.theme = {
     enable = true;
@@ -29,12 +33,16 @@ in {
 
   modules.desktop.caelestia = {
     settings = {
+      bar = barWorkspaceSettings;
       general.idle = idleSettings;
       launcher.favouriteApps = [ feishuLauncherId ];
     };
     mutableConfig = {
       enable = true;
-      settings.general.idle = idleSettings;
+      settings = {
+        bar = barWorkspaceSettings;
+        general.idle = idleSettings;
+      };
       launcher = {
         favouriteApps = [ feishuLauncherId ];
         removeFavouriteApps = [ legacyFeishuDesktopId ];
