@@ -320,14 +320,114 @@ let inherit (hey.lib.pkgs.for pkgs) mkLauncherEntry;
       primaryWorkspaceLines
       secondaryWorkspaceLines
     ]);
-    workspaceKeybindLines = concatStringsSep "\n" (
-      (map (entry: "hl.bind(\"SUPER + ${entry.key}\", hl.dsp.focus({ workspace = ${toString entry.primary} }))") workspaceKeys)
-      ++ (map (entry: "hl.bind(\"SUPER + SHIFT + ${entry.key}\", hl.dsp.window.move({ workspace = ${toString entry.primary} }))") workspaceKeys)
-      ++ optionals (secondaryMonitorName != "") (
-        (map (entry: "hl.bind(\"SUPER + ALT + ${entry.key}\", hl.dsp.focus({ workspace = ${toString entry.secondary} }))") workspaceKeys)
-        ++ (map (entry: "hl.bind(\"SUPER + ALT + SHIFT + ${entry.key}\", hl.dsp.window.move({ workspace = ${toString entry.secondary} }))") workspaceKeys)
-      )
-    );
+    workspaceKeybindLines =
+      if secondaryMonitorName != "" then ''
+        local primaryMonitorSelector = ${builtins.toJSON primaryMonitorName}
+        local secondaryMonitorSelector = ${builtins.toJSON secondaryMonitorName}
+
+        local function monitorMatches(mon, selector)
+          if not mon or selector == "" then
+            return false
+          end
+          if selector:sub(1, 5) == "desc:" then
+            return mon.description == selector:sub(6)
+          end
+          return mon.name == selector
+        end
+
+        local function findMonitor(selector)
+          for _, mon in ipairs(hl.get_monitors() or {}) do
+            if monitorMatches(mon, selector) then
+              return mon
+            end
+          end
+          return nil
+        end
+
+        local function currentMonitorOffset()
+          local mon = hl.get_active_monitor()
+          if monitorMatches(mon, secondaryMonitorSelector) then
+            return 10
+          end
+          return 0
+        end
+
+        local function otherPhysicalMonitor()
+          local active = hl.get_active_monitor()
+          local isSecondary = monitorMatches(active, secondaryMonitorSelector)
+          local targetSelector = isSecondary and primaryMonitorSelector or secondaryMonitorSelector
+          return findMonitor(targetSelector), isSecondary
+        end
+
+        local function focusRelativeWorkspace(delta)
+          local mon = hl.get_active_monitor()
+          if not monitorMatches(mon, primaryMonitorSelector) and not monitorMatches(mon, secondaryMonitorSelector) then
+            hl.dispatch(hl.dsp.focus({ workspace = delta > 0 and "r+1" or "r-1" }))
+            return
+          end
+          local offset = monitorMatches(mon, secondaryMonitorSelector) and 10 or 0
+          local current = (mon and mon.active_workspace and mon.active_workspace.id) or (offset + 1)
+          local minWs = offset + 1
+          local maxWs = offset + 10
+          local target = current + delta
+          if target < minWs then
+            target = minWs
+          elseif target > maxWs then
+            target = maxWs
+          end
+          if target ~= current then
+            hl.dispatch(hl.dsp.focus({ workspace = target }))
+          end
+        end
+
+        for slot = 1, 10 do
+          local key = tostring(slot % 10)
+          hl.bind("SUPER + " .. key, function()
+            hl.dispatch(hl.dsp.focus({ workspace = currentMonitorOffset() + slot }))
+          end)
+          hl.bind("SUPER + SHIFT + " .. key, function()
+            hl.dispatch(hl.dsp.window.move({ workspace = currentMonitorOffset() + slot }))
+          end)
+        end
+
+        hl.bind("SUPER + grave", function()
+          local target = otherPhysicalMonitor()
+          if target then
+            hl.dispatch(hl.dsp.focus({ monitor = target.name }))
+          end
+        end)
+
+        hl.bind("SUPER + SHIFT + grave", function()
+          local target, isSecondary = otherPhysicalMonitor()
+          if target then
+            local ws = (target.active_workspace and target.active_workspace.id) or (isSecondary and 1 or 11)
+            hl.dispatch(hl.dsp.window.move({ workspace = ws }))
+          end
+        end)
+
+        hl.bind("SUPER + mouse_down", function()
+          focusRelativeWorkspace(1)
+        end)
+        hl.bind("SUPER + mouse_up", function()
+          focusRelativeWorkspace(-1)
+        end)
+      '' else concatStringsSep "\n" (
+        (map (entry: "hl.bind(\"SUPER + ${entry.key}\", hl.dsp.focus({ workspace = ${toString entry.primary} }))") workspaceKeys)
+        ++ (map (entry: "hl.bind(\"SUPER + SHIFT + ${entry.key}\", hl.dsp.window.move({ workspace = ${toString entry.primary} }))") workspaceKeys)
+        ++ [
+          ''hl.bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "r+1" }))''
+          ''hl.bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "r-1" }))''
+        ]
+      );
+    workspaceHelpLines =
+      if secondaryMonitorName != "" then ''
+        SUPER+1..9,0            Switch active monitor workspace (1..10 / 11..20)
+        SUPER+SHIFT+1..9,0      Move window on active monitor (1..10 / 11..20)
+        SUPER+`                 Focus other monitor
+        SUPER+SHIFT+`           Move window to other monitor''
+      else ''
+        SUPER+1..9,0            Switch to workspace 1..10
+        SUPER+SHIFT+1..9,0      Move window to workspace 1..10'';
     keybindingHelpText = ''
       Axiom keyboard shortcuts
 
@@ -363,9 +463,9 @@ let inherit (hey.lib.pkgs.for pkgs) mkLauncherEntry;
         SUPER+Period            Open emoji picker
 
       Workspaces
-        SUPER+1..9,0            Switch to workspace 1..10
-        SUPER+SHIFT+1..9,0      Move window to workspace 1..10
-        ${optionalString (secondaryMonitorName != "") "SUPER+ALT+1..9,0        Switch to workspace 11..20\n  SUPER+ALT+SHIFT+1..9,0  Move window to workspace 11..20"}
+        ${replaceStrings [ "\n" ] [ "\n        " ] workspaceHelpLines}
+        SUPER+Wheel down        Switch to next workspace on monitor
+        SUPER+Wheel up          Switch to previous workspace on monitor
         SUPER+SHIFT+Wheel down  Move window to next workspace
         SUPER+SHIFT+Wheel up    Move window to previous workspace
 
