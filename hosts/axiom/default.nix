@@ -137,12 +137,14 @@
         workspaces.secondary.enable = true;
       };
       apps = {
+        antigravity.enable = true;
         clash-verge.enable = true;
         discord.enable = true;
         sidra.enable = true;
         steam = {
           enable = true;
           dwproton.enable = true;
+          dotaRelayRouting.enable = true;
         };
         thunar.enable = true;
       };
@@ -191,20 +193,50 @@
     system.utils.enable = true;
   };
 
-  hardware = { ... }: {
-    boot.supportedFilesystems = [ "ntfs" ];
+  hardware = { ... }:
+    let
+      home = "/home/c1";
+      bindData = source: {
+        device = "/data/${source}";
+        fsType = "none";
+        options = [ "bind" "nofail" ];
+        depends = [ "/data" ];
+      };
+    in {
+      boot.supportedFilesystems = [ "ntfs" ];
 
-    fileSystems."/" = {
-      device = "/dev/disk/by-label/nixos-2t";
-      fsType = "ext4";
-      options = [ "noatime" ];
+      fileSystems = {
+        "/" = {
+          device = "/dev/disk/by-label/nixos-2t";
+          fsType = "ext4";
+          options = [ "noatime" ];
+        };
+
+        "/boot" = {
+          device = "/dev/disk/by-label/AXIOM2T";
+          fsType = "vfat";
+        };
+
+        "/data" = {
+          device = "/dev/disk/by-label/axiom-data";
+          fsType = "ext4";
+          options = [ "noatime" "nofail" "x-systemd.device-timeout=10s" ];
+        };
+
+        "${home}/.local/share/Steam" = bindData "games/Steam";
+        "${home}/Games" = bindData "games/Games";
+        "${home}/Game" = bindData "games/Game";
+        "${home}/.local/share/models" = bindData "models/local-share";
+        "${home}/Work/muse/comfyui/models" = bindData "models/muse-comfyui";
+        "${home}/Work/muse/qwen/models" = bindData "models/muse-qwen";
+        "${home}/Work/muse/models" = bindData "models/muse";
+        "${home}/Work/muse/voice/models" = bindData "models/muse-voice";
+        "${home}/.cache/huggingface" = bindData "cache/huggingface";
+      };
+
+      virtualisation.docker.daemon.settings."data-root" = "/data/docker";
+      systemd.services.docker.unitConfig.RequiresMountsFor = [ "/data" ];
+
+      swapDevices = [ { device = "/dev/disk/by-label/swap-2t"; } ];
     };
-
-    fileSystems."/boot" = {
-      device = "/dev/disk/by-label/AXIOM2T";
-      fsType = "vfat";
-    };
-
-    swapDevices = [ { device = "/dev/disk/by-label/swap-2t"; } ];
-  };
 }
