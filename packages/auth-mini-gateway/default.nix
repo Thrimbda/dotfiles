@@ -1,6 +1,8 @@
 { lib
 , rustPlatform
 , fetchFromGitHub
+, pkg-config
+, sqlite
 , ...
 }:
 
@@ -17,6 +19,9 @@ rustPlatform.buildRustPackage rec {
 
   cargoHash = "sha256-0x3JtygGkt9kbhWzi57+aSPlhG7XiAqZnTXyPW4mk+I=";
   checkType = "debug";
+
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ sqlite ];
 
   meta = with lib; {
     description = "nginx auth_request gateway for auth-mini sessions";

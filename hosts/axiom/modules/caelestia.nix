@@ -21,7 +21,7 @@ let
     ];
   };
   barWorkspaceSettings = {
-    workspaces.perMonitorWorkspaces = true;
+    workspaces.perMonitor = true;
     scrollActions.workspaces = true;
   };
 in {

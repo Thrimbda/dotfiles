@@ -2,21 +2,7 @@
 
 let
   userName = config.user.name;
-  llamaCppBase = pkgs.unstable.llama-cpp.override { cudaSupport = true; };
-  llamaCpp = llamaCppBase.overrideAttrs (_finalAttrs: previousAttrs: {
-    version = "10472";
-    src = pkgs.fetchFromGitHub {
-      owner = "ggml-org";
-      repo = "llama.cpp";
-      rev = "b10472";
-      hash = "sha256-Wm3Nnl3AUr0YMDGRjV3vK8qAcp4dCMyg1A7SMD4LJRg=";
-    };
-    npmDepsHash = "sha256-2Q7XhaLAArmviOLdQsNbYTfdyDE5pW9lR26cRHEVl9k=";
-    preConfigure = builtins.replaceStrings
-      [ "$(cat COMMIT)" ]
-      [ "60eeeb6" ]
-      previousAttrs.preConfigure;
-  });
+  llamaCpp = pkgs.unstable.llama-cpp.override { cudaSupport = true; };
   qwenModelDir = "${config.user.home}/.local/share/models/qwen3.8-27b";
   qwenQ4Model = "${qwenModelDir}/RVN-Q4_K_M-mtp.gguf";
   qwenQ6Model = "${qwenModelDir}/RVN-Q6_K-mtp.gguf";

@@ -33,7 +33,6 @@ let cfg = config.modules.desktop.caelestia;
       mono = "CaskaydiaCove NF";
       sans = "Rubik";
     };
-    caelestiaBluetoothPolicy = ./caelestia-bluetooth-policy.js;
     caelestiaLockDpmsConfigPatch = ./caelestia-lock-dpms-config.patch;
     caelestiaLockDpmsShellPatch = ./caelestia-lock-dpms-shell.patch;
     upstreamShellPackage =
@@ -55,7 +54,6 @@ let cfg = config.modules.desktop.caelestia;
         assert builtins.length originalPluginMatches == 1;
         {
           patches = (old.patches or []) ++ [
-            ./caelestia-bluetooth-primary.patch
             caelestiaLockDpmsShellPatch
           ] ++ cfg.extraShellPatches;
           buildInputs = builtins.map (input:
@@ -66,27 +64,8 @@ let cfg = config.modules.desktop.caelestia;
           passthru = (old.passthru or {}) // {
             plugin = patchedCaelestiaPlugin;
           };
-          postPatch = (old.postPatch or "") + ''
-            install -m 0644 ${caelestiaBluetoothPolicy} modules/bar/popouts/BluetoothPolicy.js
-          '';
-          postInstall = (old.postInstall or "") + ''
-            cmp ${caelestiaBluetoothPolicy} "$out/share/caelestia-shell/modules/bar/popouts/BluetoothPolicy.js"
-          '';
         }
       ) else upstreamShellPackage;
-    caelestiaBluetoothPolicyTest = pkgs.runCommand "caelestia-bluetooth-policy-test" {
-      nativeBuildInputs = [ pkgs.nodejs pkgs.diffutils pkgs.gnugrep ];
-    } ''
-      node ${./tests/caelestia-bluetooth-policy-test.js} \
-        ${caelestiaBluetoothPolicy} \
-        ${hey.inputs.caelestia-shell}/modules/nexus/pages/bluetooth/BluetoothPairing.qml
-      cmp ${caelestiaBluetoothPolicy} \
-        ${defaultShellPackage}/share/caelestia-shell/modules/bar/popouts/BluetoothPolicy.js
-      grep -Fq 'BluetoothPolicy.primaryDevices(Bluetooth.devices.values, 5)' \
-        ${defaultShellPackage}/share/caelestia-shell/modules/bar/popouts/Bluetooth.qml
-      mkdir -p "$out"
-      touch "$out/passed"
-    '';
     caelestiaLockDpmsPatchTest = pkgs.runCommand "caelestia-lock-dpms-patch-test" {
       nativeBuildInputs = [ pkgs.coreutils pkgs.nodejs pkgs.patch ];
     } ''
@@ -548,7 +527,6 @@ in {
       ];
 
       system.extraDependencies = [
-        caelestiaBluetoothPolicyTest
         caelestiaLockDpmsPatchTest
         caelestiaSessionControlTest
       ];

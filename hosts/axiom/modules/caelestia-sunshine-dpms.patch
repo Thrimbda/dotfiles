@@ -1,11 +1,11 @@
-diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
---- a/modules/IdleMonitors.qml
-+++ b/modules/IdleMonitors.qml
-@@ -72,6 +72,13 @@ Scope {
-             lock.lock.locked = true;
+diff --git a/daemons/IdleMonitors.qml b/daemons/IdleMonitors.qml
+--- a/daemons/IdleMonitors.qml
++++ b/daemons/IdleMonitors.qml
+@@ -74,6 +74,13 @@ Scope {
+             SessionManager.lockRequested();
          else if (action === "unlock")
-             lock.lock.locked = false;
-+        else if (action === "dpms off" && Hypr.usingLua) {
+             SessionManager.unlockRequested();
++        else if (action === "dpms off") {
 +            // The headless streaming display must render even while locked.
 +            for (const monitor of Hypr.monitors.values) {
 +                if (monitor.name !== "SUNSHINE")
@@ -13,5 +13,5 @@ diff --git a/modules/IdleMonitors.qml b/modules/IdleMonitors.qml
 +            }
 +        }
          else if (typeof action === "string")
-             Hypr.dispatch(Hypr.usingLua && ["dpms off", "dpms on"].includes(action) ? `hl.dsp.dpms({ action = "${action === "dpms off" ? "disable" : "enable"}" })` : action);
+             Hypr.dispatch(["dpms off", "dpms on"].includes(action) ? `hl.dsp.dpms({ action = "${action === "dpms off" ? "disable" : "enable"}" })` : action);
          else if (!SessionManager.exec(action))
