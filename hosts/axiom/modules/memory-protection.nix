@@ -59,19 +59,6 @@ let
     exec "$@"
   '';
 
-  antigravityIdeWrapped = pkgs.symlinkJoin {
-    name = "antigravity-ide-wrapped";
-    paths = [ pkgs.unstable.antigravity-ide-fhs ];
-    postBuild = ''
-      rm -f "$out/bin/antigravity-ide"
-      cat > "$out/bin/antigravity-ide" <<'EOF'
-      #!${pkgs.bash}/bin/bash
-      exec ${agentRun}/bin/agent-run "${pkgs.unstable.antigravity-ide-fhs}/bin/antigravity-ide" "$@"
-      EOF
-      chmod +x "$out/bin/antigravity-ide"
-    '';
-  };
-
   gamemodeCgroupHelper = pkgs.writeShellScriptBin "axiom-gamemode-cgroup" ''
     set -euo pipefail
 
@@ -299,9 +286,10 @@ in
     };
   };
 
+  modules.desktop.apps.antigravity.execPrefix = [ "${agentRun}/bin/agent-run" ];
+
   user.packages = [
     agentRun
-    antigravityIdeWrapped
   ];
 
   environment.systemPackages = [
