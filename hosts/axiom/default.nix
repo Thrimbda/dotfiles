@@ -237,6 +237,12 @@
       virtualisation.docker.daemon.settings."data-root" = "/data/docker";
       systemd.services.docker.unitConfig.RequiresMountsFor = [ "/data" ];
 
-      swapDevices = [ { device = "/dev/disk/by-label/swap-2t"; } ];
+      # Disable the 16G NVMe swap partition (`swap-2t`): large disk swap turns
+      # >46G multi-worker compute spikes into multi-minute swap thrashing
+      # livelocks. Keep a small 8G zram swap for cold desktop pages instead, and
+      # mask systemd-gpt-auto-generator so GPT swap auto-discovery does not
+      # re-activate the partition on boot or daemon-reload.
+      swapDevices = [ ];
+      systemd.generators."systemd-gpt-auto-generator" = "/dev/null";
     };
 }

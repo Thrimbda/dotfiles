@@ -14,19 +14,87 @@ let
     "dbus-broker"
   ];
 
-  # Soft memory ceiling + zram swap ceiling (no hard MemoryMax kill wall):
-  # exceeding MemoryHigh pushes cold agent pages into fast zram while leaving
-  # physical RAM protected for the desktop/game via MemoryLow; earlyoom handles
-  # true system-wide exhaustion before swap thrashing can stall the UI.
-  normalMemoryHigh = "28G";
-  normalMemorySwapMax = "24G";
+  # Avoid cgroup v2 MemoryHigh livelocks: do not throttle active compute working
+  # sets below physical RAM when not gaming. Instead, keep swap small (8G zram,
+  # no disk swap), bound background swap usage inside zram, protect the desktop
+  # and games via MemoryLow + CPU/IO weights, and let nohang's PSI monitor
+  # fail-fast kill a single runaway worker before thrashing stalls the host.
+  normalMemorySwapMax = "6G";
   normalCpuWeight = "20";
   normalIoWeight = "20";
 
-  gamemodeMemoryHigh = "20G";
+  gamemodeMemorySwapMax = "4G";
   gamemodeCpuQuota = "1600%";
   gamemodeCpuWeight = "1";
   gamemodeIoWeight = "1";
+
+  nohangConfig = pkgs.writeText "nohang.conf" ''
+zram_checking_enabled = False
+
+psi_checking_enabled = True
+psi_path = /proc/pressure/memory
+psi_metrics = full_avg10
+psi_excess_duration = 15
+psi_post_action_delay = 10
+
+fill_rate_mem = 6000
+fill_rate_swap = 2000
+fill_rate_zram = 4000
+max_sleep = 3
+min_sleep = 0.1
+
+post_action_gui_notifications = False
+hide_corrective_action_type = False
+low_memory_warnings_enabled = False
+warning_exe =
+warning_threshold_min_mem = 15 %
+warning_threshold_min_swap = 40 %
+warning_threshold_max_zram = 75 %
+warning_threshold_max_psi = 20
+min_post_warning_delay = 60
+env_cache_time = 300
+
+soft_threshold_min_mem = 6 %
+soft_threshold_min_swap = 30 %
+soft_threshold_max_zram = 80 %
+soft_threshold_max_psi = 40
+
+hard_threshold_min_mem = 3 %
+hard_threshold_min_swap = 15 %
+hard_threshold_max_zram = 90 %
+hard_threshold_max_psi = 75
+
+ignore_positive_oom_score_adj = False
+
+@BADNESS_ADJ_RE_NAME  300 /// ^(cc1|rustc|ld|lld|mold|ninja|make|cargo|cmake|python|node|go|java|pytest|vitest|tsc|esbuild|webpack|clang)
+@BADNESS_ADJ_RE_NAME -400 /// ^(Hyprland|\.Hyprland|quickshell|\.quickshell|pipewire|wireplumber|steam|gamescope|wine|proton|Wow|Battle\.net|sshd|language_server|antigravity|clash|mihomo|verge-mihomo|cloudflared|systemd|dbus)
+@BADNESS_ADJ_RE_CGROUP_V2  150 /// (agent-work\.slice|session-[0-9]+\.scope)
+@BADNESS_ADJ_RE_CGROUP_V2 -200 /// /session\.slice/
+@BADNESS_ADJ_RE_CGROUP_V2 -300 /// ^/system\.slice/
+
+max_soft_exit_time = 10
+post_kill_exe =
+min_badness = 1
+post_soft_action_delay = 3
+post_zombie_delay = 0.1
+victim_cache_time = 10
+exe_timeout = 20
+
+print_config_at_startup = False
+print_mem_check_results = False
+min_mem_report_interval = 60
+print_proc_table = False
+extra_table_info = None
+print_victim_status = True
+print_victim_cmdline = False
+max_victim_ancestry_depth = 3
+print_statistics = True
+debug_psi = False
+debug_gui_notifications = False
+debug_sleep = False
+debug_threading = False
+separate_log = False
+'';
 
   agentRun = pkgs.writeShellScriptBin "agent-run" ''
     set -euo pipefail
@@ -64,13 +132,13 @@ let
 
     case "''${1:-}" in
       --on)
-        mem_high="${gamemodeMemoryHigh}"
+        swap_max="${gamemodeMemorySwapMax}"
         cpu_quota="${gamemodeCpuQuota}"
         cpu_weight="${gamemodeCpuWeight}"
         io_weight="${gamemodeIoWeight}"
         ;;
       --off)
-        mem_high="${normalMemoryHigh}"
+        swap_max="${normalMemorySwapMax}"
         cpu_quota=""
         cpu_weight="${normalCpuWeight}"
         io_weight="${normalIoWeight}"
@@ -82,8 +150,8 @@ let
     esac
 
     ${pkgs.systemd}/bin/systemctl set-property --runtime agent-work.slice \
-      "MemoryHigh=$mem_high" "CPUQuota=$cpu_quota" \
-      "CPUWeight=$cpu_weight" "IOWeight=$io_weight" 2>/dev/null || true
+      "MemoryHigh=infinity" "MemorySwapMax=$swap_max" \
+      "CPUQuota=$cpu_quota" "CPUWeight=$cpu_weight" "IOWeight=$io_weight" 2>/dev/null || true
 
     while read -r sid _rest; do
       [ -n "$sid" ] || continue
@@ -98,8 +166,8 @@ let
 
       if [ "$remote" = "yes" ] && [ -n "$scope" ]; then
         ${pkgs.systemd}/bin/systemctl set-property --runtime "$scope" \
-          "MemoryHigh=$mem_high" "CPUQuota=$cpu_quota" \
-          "CPUWeight=$cpu_weight" "IOWeight=$io_weight" 2>/dev/null || true
+          "MemoryHigh=infinity" "MemorySwapMax=$swap_max" \
+          "CPUQuota=$cpu_quota" "CPUWeight=$cpu_weight" "IOWeight=$io_weight" 2>/dev/null || true
       fi
     done < <(${pkgs.systemd}/bin/loginctl list-sessions --no-legend 2>/dev/null || true)
   '';
@@ -142,29 +210,22 @@ let
   '';
 in
 {
-  # Tune kernel VM behavior for a large zstd zram swap backed by NVMe fallback swap.
+  # Tune kernel VM behavior for an 8G zstd zram swap without disk swap.
   boot.kernel.sysctl = {
-    "vm.swappiness" = 120;
+    "vm.swappiness" = 60;
     "vm.page-cluster" = 0;
     "vm.watermark_boost_factor" = 0;
     "vm.watermark_scale_factor" = 125;
   };
 
-  # Use earlyoom for per-process OOM protection before swap thrashing stalls
-  # the desktop, instead of cgroup-wide systemd-oomd kills.
+  # Use nohang for PSI-aware, per-process OOM protection so swap thrashing
+  # livelocks terminate a single runaway worker quickly instead of stalling the
+  # host or killing an entire SSH/desktop cgroup.
   systemd.oomd.enable = false;
-  services.earlyoom = {
+  services.earlyoom.enable = false;
+  services.nohang = {
     enable = true;
-    freeMemThreshold = 5;
-    freeMemKillThreshold = 2;
-    freeSwapThreshold = 10;
-    freeSwapKillThreshold = 5;
-    extraArgs = [
-      "--prefer"
-      "^(cc1|rustc|ld|lld|mold|ninja|make|cargo|cmake|python|node|go|java|pytest|vitest|tsc|esbuild|webpack|clang)"
-      "--avoid"
-      "^(Hyprland|\\.Hyprland|quickshell|\\.quickshell|pipewire|wireplumber|steam|gamescope|wine|proton|Wow|Battle\\.net|sshd|language_server|antigravity|clash|mihomo|verge-mihomo|cloudflared|systemd|dbus)"
-    ];
+    configPath = nohangConfig;
   };
 
   # System-level cgroup hierarchy:
@@ -191,7 +252,7 @@ in
       CPUAccounting = true;
       IOAccounting = true;
       MemoryLow = "0";
-      MemoryHigh = normalMemoryHigh;
+      MemoryHigh = "infinity";
       MemoryMax = "infinity";
       MemorySwapMax = normalMemorySwapMax;
       CPUWeight = lib.toInt normalCpuWeight;
@@ -230,16 +291,16 @@ in
     };
   };
 
-  # Soft-cap remote SSH sessions (including Antigravity Hub's agy-hub-ssh daemon
-  # and child compilers/workers) without a hard MemoryMax wall; low CPU/IO weight
-  # lets desktop and games preempt freely.
+  # Keep remote SSH sessions (including Antigravity Hub's agy-hub-ssh daemon
+  # and child compilers/workers) out of MemoryHigh livelocks while capping
+  # their swap footprint inside zram and letting desktop/games preempt CPU/IO.
   systemd.units."session-.scope.d/50-agent-limits.conf".text = ''
     [Scope]
     MemoryAccounting=yes
     CPUAccounting=yes
     IOAccounting=yes
     MemoryLow=0
-    MemoryHigh=${normalMemoryHigh}
+    MemoryHigh=infinity
     MemoryMax=infinity
     MemorySwapMax=${normalMemorySwapMax}
     CPUWeight=${normalCpuWeight}
@@ -265,7 +326,7 @@ in
       CPUAccounting = true;
       IOAccounting = true;
       MemoryLow = "0";
-      MemoryHigh = normalMemoryHigh;
+      MemoryHigh = "infinity";
       MemoryMax = "infinity";
       MemorySwapMax = normalMemorySwapMax;
       CPUWeight = lib.toInt normalCpuWeight;
@@ -320,20 +381,22 @@ in
     }];
   }];
 
-  # Dynamically yield CPU/IO (1000:1 vs session.slice) and lower MemoryHigh
-  # while GameMode is active, without imposing a hard OOM wall.
+  # Dynamically yield CPU/IO (1000:1 vs session.slice) and tighten swap budget
+  # while GameMode is active, without imposing a MemoryHigh livelock.
   hey.hooks.gamemode."50-agent-throttle" = ''
     case "''${1:-}" in
       --on)
         ${pkgs.systemd}/bin/systemctl --user set-property --runtime agent-work.slice \
-          MemoryHigh=${gamemodeMemoryHigh} CPUQuota=${gamemodeCpuQuota} \
-          CPUWeight=${gamemodeCpuWeight} IOWeight=${gamemodeIoWeight} 2>/dev/null || true
+          MemoryHigh=infinity MemorySwapMax=${gamemodeMemorySwapMax} \
+          CPUQuota=${gamemodeCpuQuota} CPUWeight=${gamemodeCpuWeight} \
+          IOWeight=${gamemodeIoWeight} 2>/dev/null || true
         /run/wrappers/bin/sudo -n ${gamemodeCgroupHelper}/bin/axiom-gamemode-cgroup --on 2>/dev/null || true
         ;;
       --off)
         ${pkgs.systemd}/bin/systemctl --user set-property --runtime agent-work.slice \
-          MemoryHigh=${normalMemoryHigh} CPUQuota= \
-          CPUWeight=${normalCpuWeight} IOWeight=${normalIoWeight} 2>/dev/null || true
+          MemoryHigh=infinity MemorySwapMax=${normalMemorySwapMax} \
+          CPUQuota= CPUWeight=${normalCpuWeight} \
+          IOWeight=${normalIoWeight} 2>/dev/null || true
         /run/wrappers/bin/sudo -n ${gamemodeCgroupHelper}/bin/axiom-gamemode-cgroup --off 2>/dev/null || true
         ;;
     esac
