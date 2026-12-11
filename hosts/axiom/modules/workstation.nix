@@ -34,8 +34,8 @@ in
     networkManager.ethernetInterfaces = [ "enp14s0" ];
     zram = {
       enable = true;
-      memoryPercent = 60;
-      memoryMax = null;
+      memoryPercent = 20;
+      memoryMax = 8589934592;
       priority = 100;
     };
   };
