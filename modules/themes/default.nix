@@ -184,11 +184,23 @@ in {
         monospace = [ cfg.fonts.mono.name "Sarasa Mono SC" "Noto Sans CJK SC" ];
       };
 
-      # Mirror system defaultFonts into user-level fontconfig so sandboxed apps
-      # (such as Steam's pressure-vessel runtime, which replaces /etc/fonts)
-      # still resolve the same sans/CJK/mono/emoji fallback order.
-      home-manager.users.${config.user.name}.fonts.fontconfig.defaultFonts = {
-        inherit (config.fonts.fontconfig.defaultFonts) sansSerif serif monospace emoji;
+      # Mirror system defaultFonts and font packages into user-level fontconfig
+      # so sandboxed apps (such as Steam's pressure-vessel runtime, which
+      # replaces /etc/fonts and can encounter poisoned /run/host/fonts caches
+      # from other containers) resolve all system fonts directly from their
+      # immutable /nix/store paths with the same fallback order.
+      home-manager.users.${config.user.name} = {
+        fonts.fontconfig.defaultFonts = {
+          inherit (config.fonts.fontconfig.defaultFonts) sansSerif serif monospace emoji;
+        };
+        xdg.configFile."fontconfig/conf.d/11-nixos-system-fonts.conf".text = ''
+          <?xml version="1.0" encoding="utf-8"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <description>Add NixOS system fonts via immutable store paths</description>
+          ${concatMapStringsSep "\n" (pkg: "  <dir>${escapeXML (toString pkg)}</dir>") (unique (filter (p: p != null) config.fonts.packages))}
+          </fontconfig>
+        '';
       };
     })
   ]);
