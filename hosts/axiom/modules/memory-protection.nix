@@ -210,6 +210,15 @@ separate_log = False
   '';
 in
 {
+  # Keep /tmp on the NVMe root filesystem instead of RAM-backed tmpfs: AI
+  # agents and Rust/Python builds regularly write multi-GB artifacts into /tmp,
+  # which previously pinned 16+ GiB in RAM/zram and triggered premature nohang
+  # kills.
+  boot.tmp = {
+    useTmpfs = false;
+    cleanOnBoot = true;
+  };
+
   # Tune kernel VM behavior for an 8G zstd zram swap without disk swap.
   boot.kernel.sysctl = {
     "vm.swappiness" = 60;
